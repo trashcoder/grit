@@ -17,6 +17,7 @@ pub(super) enum MenuAction {
     NewWindow,
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[derive(Clone, Copy)]
 pub(super) struct NativeMenuState<'a> {
     pub(super) recent: &'a [PathBuf],
@@ -429,12 +430,7 @@ pub(super) struct NativeMenu;
 
 #[cfg(target_os = "linux")]
 impl NativeMenu {
-    pub(super) fn poll(
-        &mut self,
-        _frame: &eframe::Frame,
-        _state: NativeMenuState<'_>,
-        _ctx: &eframe::egui::Context,
-    ) -> Vec<MenuAction> {
+    pub(super) fn poll(&mut self) -> Vec<MenuAction> {
         Vec::new()
     }
 

@@ -3375,8 +3375,10 @@ impl eframe::App for GritApp {
         );
     }
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         let can_push = self.branch_has_upstream
             || (self.branch != "(detached HEAD)" && self.push_remote.is_some());
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         let menu_actions = self.native_menu.poll(
             frame,
             menu_features::NativeMenuState {
@@ -3388,6 +3390,8 @@ impl eframe::App for GritApp {
             },
             ctx,
         );
+        #[cfg(target_os = "linux")]
+        let menu_actions = self.native_menu.poll();
         for action in menu_actions {
             self.perform_menu_action(action, ctx);
         }
