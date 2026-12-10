@@ -256,10 +256,8 @@ impl GritApp {
                             blue()
                         }));
                         let width = (ui.available_width() - 42.).max(60.);
-                        let (rect, response) = ui.allocate_exact_size(
-                            egui::vec2(width, 25.),
-                            egui::Sense::click(),
-                        );
+                        let (rect, response) =
+                            ui.allocate_exact_size(egui::vec2(width, 25.), egui::Sense::click());
                         let selected = self.selected_file.as_deref() == Some(&c.path)
                             && self.selected_staged == staged;
                         if selected {
@@ -282,9 +280,11 @@ impl GritApp {
                             rect.left() + ui.spacing().button_padding.x,
                             rect.center().y - galley.size().y / 2.,
                         );
-                        ui.painter()
-                            .with_clip_rect(rect.shrink(2.))
-                            .galley(text_pos, galley, text());
+                        ui.painter().with_clip_rect(rect.shrink(2.)).galley(
+                            text_pos,
+                            galley,
+                            text(),
+                        );
                         if response.clicked() {
                             self.selected_diff_lines.clear();
                             self.selected_staged = staged;

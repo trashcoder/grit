@@ -20,10 +20,8 @@ pub(super) fn left_aligned_file_button(
     width: f32,
     height: f32,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(width.max(0.), height),
-        egui::Sense::click(),
-    );
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(width.max(0.), height), egui::Sense::click());
     if selected {
         ui.painter().rect(
             rect,
@@ -33,7 +31,8 @@ pub(super) fn left_aligned_file_button(
             egui::StrokeKind::Inside,
         );
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, 0., ui.visuals().widgets.hovered.weak_bg_fill);
+        ui.painter()
+            .rect_filled(rect, 0., ui.visuals().widgets.hovered.weak_bg_fill);
     }
     let galley = ui.painter().layout_no_wrap(
         label.to_owned(),
@@ -44,9 +43,11 @@ pub(super) fn left_aligned_file_button(
         rect.left() + ui.spacing().button_padding.x,
         rect.center().y - galley.size().y / 2.,
     );
-    ui.painter()
-        .with_clip_rect(rect.shrink(2.))
-        .galley(text_pos, galley, ui.visuals().text_color());
+    ui.painter().with_clip_rect(rect.shrink(2.)).galley(
+        text_pos,
+        galley,
+        ui.visuals().text_color(),
+    );
     response
 }
 

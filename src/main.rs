@@ -1099,7 +1099,10 @@ impl GritApp {
                 } else if self.branch != "(detached HEAD)"
                     && let Some(remote) = self.push_remote.clone()
                 {
-                    self.git_action("Publish branch", &["push", "--set-upstream", &remote, "HEAD"]);
+                    self.git_action(
+                        "Publish branch",
+                        &["push", "--set-upstream", &remote, "HEAD"],
+                    );
                 }
             }
             Action::Refresh if self.path.is_some() && self.operation.is_none() => self.refresh(),
@@ -1110,7 +1113,10 @@ impl GritApp {
                 self.tab = tab;
                 self.focused_history_table = tab == 1;
                 if tab == 0 {
-                    if let Some(change) = self.changes.iter().find(|change| !change.staged)
+                    if let Some(change) = self
+                        .changes
+                        .iter()
+                        .find(|change| !change.staged)
                         .or_else(|| self.changes.first())
                         .cloned()
                     {
@@ -1118,7 +1124,9 @@ impl GritApp {
                         self.select_file(change.path);
                     }
                 } else if tab == 5
-                    && let Some(path) = self.selected_file.clone()
+                    && let Some(path) = self
+                        .selected_file
+                        .clone()
                         .filter(|path| self.tracked_files.contains(path))
                         .or_else(|| self.tracked_files.first().cloned())
                 {
@@ -1135,9 +1143,11 @@ impl GritApp {
     }
 
     fn menu_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let open_shortcut = ctx.format_shortcut(&self.settings.shortcut(
-            settings_features::ShortcutAction::OpenRepository,
-        ));
+        let open_shortcut = ctx.format_shortcut(
+            &self
+                .settings
+                .shortcut(settings_features::ShortcutAction::OpenRepository),
+        );
         let refresh_shortcut = ctx.format_shortcut(
             &self
                 .settings
@@ -1157,24 +1167,45 @@ impl GritApp {
         ui.horizontal(|ui| {
             ui.menu_button("File", |ui| {
                 let available = self.operation.is_none();
-                if ui.add_enabled(available, egui::Button::new(format!("Open Repository…   {open_shortcut}"))).clicked() {
+                if ui
+                    .add_enabled(
+                        available,
+                        egui::Button::new(format!("Open Repository…   {open_shortcut}")),
+                    )
+                    .clicked()
+                {
                     ui.close_menu();
                     self.perform_menu_action(menu_features::MenuAction::Open, ctx);
                 }
-                if ui.add_enabled(available, egui::Button::new("Clone Repository…")).clicked() {
+                if ui
+                    .add_enabled(available, egui::Button::new("Clone Repository…"))
+                    .clicked()
+                {
                     ui.close_menu();
                     self.perform_menu_action(menu_features::MenuAction::Clone, ctx);
                 }
-                if ui.add_enabled(available, egui::Button::new("Initialize Repository…")).clicked() {
+                if ui
+                    .add_enabled(available, egui::Button::new("Initialize Repository…"))
+                    .clicked()
+                {
                     ui.close_menu();
                     self.perform_menu_action(menu_features::MenuAction::Initialize, ctx);
                 }
                 if !self.recent_repos.is_empty() {
                     ui.menu_button("Open Recent", |ui| {
                         for path in self.recent_repos.clone() {
-                            if ui.add_enabled(available, egui::Button::new(path.display().to_string())).clicked() {
+                            if ui
+                                .add_enabled(
+                                    available,
+                                    egui::Button::new(path.display().to_string()),
+                                )
+                                .clicked()
+                            {
                                 ui.close_menu();
-                                self.perform_menu_action(menu_features::MenuAction::OpenRecent(path), ctx);
+                                self.perform_menu_action(
+                                    menu_features::MenuAction::OpenRecent(path),
+                                    ctx,
+                                );
                             }
                         }
                     });
@@ -1194,8 +1225,20 @@ impl GritApp {
                 for (label, action, enabled) in [
                     ("Fetch", menu_features::MenuAction::Fetch, connected),
                     ("Pull", menu_features::MenuAction::Pull, connected),
-                    (if self.branch_has_upstream { "Push" } else { "Publish" }, menu_features::MenuAction::Push, connected && (self.branch_has_upstream || self.push_remote.is_some())),
-                    (refresh_label.as_str(), menu_features::MenuAction::Refresh, connected),
+                    (
+                        if self.branch_has_upstream {
+                            "Push"
+                        } else {
+                            "Publish"
+                        },
+                        menu_features::MenuAction::Push,
+                        connected && (self.branch_has_upstream || self.push_remote.is_some()),
+                    ),
+                    (
+                        refresh_label.as_str(),
+                        menu_features::MenuAction::Refresh,
+                        connected,
+                    ),
                 ] {
                     if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
                         ui.close_menu();
@@ -1204,14 +1247,34 @@ impl GritApp {
                 }
             });
             ui.menu_button("View", |ui| {
-                for (label, tab) in [("Changes", 0), ("History", 1), ("Branches", 2), ("Remotes", 3), ("Files", 5), ("Repository Tools", 6), ("LFS / External Tools", 8), ("Hosting Accounts", 10), ("Code & Diff Search", 9)] {
+                for (label, tab) in [
+                    ("Changes", 0),
+                    ("History", 1),
+                    ("Branches", 2),
+                    ("Remotes", 3),
+                    ("Files", 5),
+                    ("Repository Tools", 6),
+                    ("LFS / External Tools", 8),
+                    ("Hosting Accounts", 10),
+                    ("Code & Diff Search", 9),
+                ] {
                     if ui.selectable_label(self.tab == tab, label).clicked() {
                         ui.close_menu();
                         self.perform_menu_action(menu_features::MenuAction::Workspace(tab), ctx);
                     }
                 }
                 ui.separator();
-                if ui.button(format!("{}   {focus_shortcut}", if self.focus_mode { "Restore Panes" } else { "Focus Mode" })).clicked() {
+                if ui
+                    .button(format!(
+                        "{}   {focus_shortcut}",
+                        if self.focus_mode {
+                            "Restore Panes"
+                        } else {
+                            "Focus Mode"
+                        }
+                    ))
+                    .clicked()
+                {
                     ui.close_menu();
                     self.perform_menu_action(menu_features::MenuAction::Focus, ctx);
                 }
@@ -1296,19 +1359,17 @@ impl GritApp {
         );
         let visuals = ui.style().interact(&response);
         let (fill, stroke) = if selected {
-            (ui.visuals().selection.bg_fill, ui.visuals().selection.stroke)
+            (
+                ui.visuals().selection.bg_fill,
+                ui.visuals().selection.stroke,
+            )
         } else if response.hovered() {
             (panel2(), Stroke::NONE)
         } else {
             (Color32::TRANSPARENT, Stroke::NONE)
         };
-        ui.painter().rect(
-            rect,
-            0.,
-            fill,
-            stroke,
-            egui::StrokeKind::Inside,
-        );
+        ui.painter()
+            .rect(rect, 0., fill, stroke, egui::StrokeKind::Inside);
         let text_color = if response.enabled() {
             visuals.text_color()
         } else {
@@ -1956,19 +2017,31 @@ impl GritApp {
                         ui.painter().rect_filled(
                             rect,
                             0.,
-                            if response.hovered() { panel2() } else { panel() },
+                            if response.hovered() {
+                                panel2()
+                            } else {
+                                panel()
+                            },
                         );
                         ui.painter().circle_filled(
                             egui::pos2(rect.left() + graph_width * 0.5, rect.center().y),
                             4.,
-                            if self.changes.is_empty() { muted() } else { blue() },
+                            if self.changes.is_empty() {
+                                muted()
+                            } else {
+                                blue()
+                            },
                         );
                         ui.painter().text(
                             egui::pos2(rect.left() + graph_width, rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             "Uncommitted Changes",
                             body_font.clone(),
-                            if self.changes.is_empty() { muted() } else { text() },
+                            if self.changes.is_empty() {
+                                muted()
+                            } else {
+                                text()
+                            },
                         );
                         if !self.history_options.hide_author {
                             let file_count = format!("{} files", self.changes.len());

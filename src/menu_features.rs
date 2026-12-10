@@ -335,7 +335,16 @@ mod native {
             self.attached = false;
         }
 
-        pub fn poll(&mut self, _frame: &eframe::Frame, recent: &[PathBuf], operation_running: bool, repo_open: bool, can_push: bool, settings: &crate::settings_features::AppSettings, ctx: &egui::Context) -> Vec<MenuAction> {
+        pub fn poll(
+            &mut self,
+            _frame: &eframe::Frame,
+            recent: &[PathBuf],
+            operation_running: bool,
+            repo_open: bool,
+            can_push: bool,
+            settings: &crate::settings_features::AppSettings,
+            ctx: &egui::Context,
+        ) -> Vec<MenuAction> {
             if self.recent != recent {
                 self.rebuild(recent);
             }
@@ -350,14 +359,20 @@ mod native {
             }
 
             for (item, action) in &self.entries {
-                if matches!(action, MenuAction::Open | MenuAction::Refresh | MenuAction::Focus | MenuAction::Quit) {
+                if matches!(
+                    action,
+                    MenuAction::Open | MenuAction::Refresh | MenuAction::Focus | MenuAction::Quit
+                ) {
                     let _ = item.set_accelerator(Self::configured_accelerator(action, settings));
                 }
                 let enabled = match action {
                     MenuAction::Fetch | MenuAction::Pull => repo_open && !operation_running,
                     MenuAction::Push => repo_open && can_push && !operation_running,
                     MenuAction::Refresh => repo_open && !operation_running,
-                    MenuAction::Open | MenuAction::Clone | MenuAction::Initialize | MenuAction::OpenRecent(_) => !operation_running,
+                    MenuAction::Open
+                    | MenuAction::Clone
+                    | MenuAction::Initialize
+                    | MenuAction::OpenRecent(_) => !operation_running,
                     _ => true,
                 };
                 item.set_enabled(enabled);
@@ -380,7 +395,9 @@ mod native {
 
             let mut actions = Vec::new();
             while let Ok(event) = self.event_rx.try_recv() {
-                if let Some((_, action)) = self.entries.iter().find(|(item, _)| item.id() == &event.id) {
+                if let Some((_, action)) =
+                    self.entries.iter().find(|(item, _)| item.id() == &event.id)
+                {
                     actions.push(action.clone());
                 }
             }
@@ -420,4 +437,3 @@ impl NativeMenu {
         false
     }
 }
-
