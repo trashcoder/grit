@@ -3374,13 +3374,13 @@ impl eframe::App for GritApp {
                 .unwrap_or_default(),
         );
     }
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let can_push = self.branch_has_upstream
             || (self.branch != "(detached HEAD)" && self.push_remote.is_some());
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         let menu_actions = self.native_menu.poll(
-            frame,
+            _frame,
             menu_features::NativeMenuState {
                 recent: &self.recent_repos,
                 operation_running: self.operation.is_some(),
