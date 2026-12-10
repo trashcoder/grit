@@ -256,16 +256,35 @@ impl GritApp {
                             blue()
                         }));
                         let width = (ui.available_width() - 42.).max(60.);
-                        let response = ui.add_sized(
-                            [width, 25.],
-                            egui::Button::new(&c.path)
-                                .selected(
-                                    self.selected_file.as_deref() == Some(&c.path)
-                                        && self.selected_staged == staged,
-                                )
-                                .frame(false)
-                                .truncate(),
+                        let (rect, response) = ui.allocate_exact_size(
+                            egui::vec2(width, 25.),
+                            egui::Sense::click(),
                         );
+                        let selected = self.selected_file.as_deref() == Some(&c.path)
+                            && self.selected_staged == staged;
+                        if selected {
+                            ui.painter().rect(
+                                rect,
+                                0.,
+                                ui.visuals().selection.bg_fill,
+                                ui.visuals().selection.stroke,
+                                egui::StrokeKind::Inside,
+                            );
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(rect, 0., panel2());
+                        }
+                        let galley = ui.painter().layout_no_wrap(
+                            c.path.clone(),
+                            egui::TextStyle::Button.resolve(ui.style()),
+                            text(),
+                        );
+                        let text_pos = egui::pos2(
+                            rect.left() + ui.spacing().button_padding.x,
+                            rect.center().y - galley.size().y / 2.,
+                        );
+                        ui.painter()
+                            .with_clip_rect(rect.shrink(2.))
+                            .galley(text_pos, galley, text());
                         if response.clicked() {
                             self.selected_diff_lines.clear();
                             self.selected_staged = staged;

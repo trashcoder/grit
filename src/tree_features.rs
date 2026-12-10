@@ -12,6 +12,44 @@ pub(super) enum TreeAction {
     CopyPath(String),
 }
 
+/// File rows use a full-width hit target while keeping the path anchored to its left edge.
+pub(super) fn left_aligned_file_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    width: f32,
+    height: f32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width.max(0.), height),
+        egui::Sense::click(),
+    );
+    if selected {
+        ui.painter().rect(
+            rect,
+            0.,
+            ui.visuals().selection.bg_fill,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, 0., ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    let galley = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        egui::TextStyle::Button.resolve(ui.style()),
+        ui.visuals().text_color(),
+    );
+    let text_pos = egui::pos2(
+        rect.left() + ui.spacing().button_padding.x,
+        rect.center().y - galley.size().y / 2.,
+    );
+    ui.painter()
+        .with_clip_rect(rect.shrink(2.))
+        .galley(text_pos, galley, ui.visuals().text_color());
+    response
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct TreeNode {
     name: String,
@@ -117,11 +155,12 @@ fn show_node(
             egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false)
                 .show_header(ui, |ui| {
                     let width = ui.available_width().max(0.);
-                    let response = ui.add_sized(
-                        [width, ui.spacing().interact_size.y],
-                        egui::Label::new(egui::RichText::new(&node.name).strong())
-                            .truncate()
-                            .sense(egui::Sense::click()),
+                    let response = left_aligned_file_button(
+                        ui,
+                        &node.name,
+                        false,
+                        width,
+                        ui.spacing().interact_size.y,
                     );
                     clicked = response.clicked();
                     response
@@ -197,12 +236,12 @@ fn show_file(
                     );
                 }
                 let name_width = (width - if status.is_some() { 30. } else { 0. }).max(0.);
-                ui.add_sized(
-                    [name_width, 24.],
-                    egui::Button::new(truncate_name(name, 48))
-                        .selected(selected == Some(path))
-                        .frame(false)
-                        .truncate(),
+                left_aligned_file_button(
+                    ui,
+                    &truncate_name(name, 48),
+                    selected == Some(path),
+                    name_width,
+                    24.,
                 )
             })
             .inner

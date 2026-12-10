@@ -79,6 +79,7 @@ struct GritApp {
     instance_handle: Option<window_features::InstanceHandle>,
     file_actions: file_action_features::FileActions,
     settings: settings_features::AppSettings,
+    native_menu: menu_features::NativeMenu,
     show_settings: bool,
     settings_last_theme: Option<egui::Theme>,
     worktree_tools: worktree_features::WorktreeTools,
@@ -980,32 +981,6 @@ impl GritApp {
         ui.horizontal(|ui| {
             ui.label(RichText::new("grit").size(22.).strong().color(text()));
             ui.add_space(18.);
-            ui.menu_button("Repository", |ui| {
-                if ui.button("Open…                 Ctrl+O").clicked() {
-                    ui.close_menu();
-                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                        self.open(path);
-                    }
-                }
-                if ui.button("Clone…").clicked() {
-                    self.show_clone = true;
-                    ui.close_menu();
-                }
-                if ui.button("Initialize…").clicked() {
-                    ui.close_menu();
-                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                        self.init_repository(path);
-                    }
-                }
-                ui.separator();
-                for path in self.recent_repos.clone() {
-                    if ui.button(path.display().to_string()).clicked() {
-                        self.open(path);
-                        ui.close_menu();
-                    }
-                }
-            });
-            ui.separator();
             if ui
                 .small_button(if self.focus_mode {
                     "Restore panes"
@@ -1096,6 +1071,159 @@ impl GritApp {
                 });
         }
     }
+
+    fn perform_menu_action(&mut self, action: menu_features::MenuAction, ctx: &egui::Context) {
+        use menu_features::MenuAction as Action;
+        match action {
+            Action::Open if self.operation.is_none() => {
+                if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                    self.open(path);
+                }
+            }
+            Action::Clone if self.operation.is_none() => self.show_clone = true,
+            Action::Initialize if self.operation.is_none() => {
+                if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                    self.init_repository(path);
+                }
+            }
+            Action::OpenRecent(path) if self.operation.is_none() => self.open(path),
+            Action::Fetch if self.path.is_some() && self.operation.is_none() => {
+                self.git_action("Fetch", &["fetch", "--all", "--prune"]);
+            }
+            Action::Pull if self.path.is_some() && self.operation.is_none() => {
+                self.git_action("Pull", &["pull", "--ff-only"]);
+            }
+            Action::Push if self.path.is_some() && self.operation.is_none() => {
+                if self.branch_has_upstream {
+                    self.git_action("Push", &["push"]);
+                } else if self.branch != "(detached HEAD)"
+                    && let Some(remote) = self.push_remote.clone()
+                {
+                    self.git_action("Publish branch", &["push", "--set-upstream", &remote, "HEAD"]);
+                }
+            }
+            Action::Refresh if self.path.is_some() && self.operation.is_none() => self.refresh(),
+            Action::Settings => self.show_settings = true,
+            Action::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Action::Focus => self.focus_mode = !self.focus_mode,
+            Action::Workspace(tab) => {
+                self.tab = tab;
+                self.focused_history_table = tab == 1;
+                if tab == 0 {
+                    if let Some(change) = self.changes.iter().find(|change| !change.staged)
+                        .or_else(|| self.changes.first())
+                        .cloned()
+                    {
+                        self.selected_staged = change.staged;
+                        self.select_file(change.path);
+                    }
+                } else if tab == 5
+                    && let Some(path) = self.selected_file.clone()
+                        .filter(|path| self.tracked_files.contains(path))
+                        .or_else(|| self.tracked_files.first().cloned())
+                {
+                    self.preview_file(&path);
+                }
+                if tab != 1 {
+                    self.selected_commit = None;
+                    self.selected_commit_file = None;
+                }
+            }
+            Action::NewWindow => self.open_new_window(self.path.clone()),
+            _ => {}
+        }
+    }
+
+    fn menu_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let open_shortcut = ctx.format_shortcut(&self.settings.shortcut(
+            settings_features::ShortcutAction::OpenRepository,
+        ));
+        let refresh_shortcut = ctx.format_shortcut(
+            &self
+                .settings
+                .shortcut(settings_features::ShortcutAction::Refresh),
+        );
+        let focus_shortcut = ctx.format_shortcut(
+            &self
+                .settings
+                .shortcut(settings_features::ShortcutAction::ToggleFocus),
+        );
+        let quit_shortcut = ctx.format_shortcut(
+            &self
+                .settings
+                .shortcut(settings_features::ShortcutAction::Quit),
+        );
+        let refresh_label = format!("Refresh   {refresh_shortcut}");
+        ui.horizontal(|ui| {
+            ui.menu_button("File", |ui| {
+                let available = self.operation.is_none();
+                if ui.add_enabled(available, egui::Button::new(format!("Open Repository…   {open_shortcut}"))).clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Open, ctx);
+                }
+                if ui.add_enabled(available, egui::Button::new("Clone Repository…")).clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Clone, ctx);
+                }
+                if ui.add_enabled(available, egui::Button::new("Initialize Repository…")).clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Initialize, ctx);
+                }
+                if !self.recent_repos.is_empty() {
+                    ui.menu_button("Open Recent", |ui| {
+                        for path in self.recent_repos.clone() {
+                            if ui.add_enabled(available, egui::Button::new(path.display().to_string())).clicked() {
+                                ui.close_menu();
+                                self.perform_menu_action(menu_features::MenuAction::OpenRecent(path), ctx);
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+                if ui.button("Settings…").clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Settings, ctx);
+                }
+                if ui.button(format!("Quit   {quit_shortcut}")).clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Quit, ctx);
+                }
+            });
+            ui.menu_button("Repository", |ui| {
+                let connected = self.path.is_some() && self.operation.is_none();
+                for (label, action, enabled) in [
+                    ("Fetch", menu_features::MenuAction::Fetch, connected),
+                    ("Pull", menu_features::MenuAction::Pull, connected),
+                    (if self.branch_has_upstream { "Push" } else { "Publish" }, menu_features::MenuAction::Push, connected && (self.branch_has_upstream || self.push_remote.is_some())),
+                    (refresh_label.as_str(), menu_features::MenuAction::Refresh, connected),
+                ] {
+                    if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                        ui.close_menu();
+                        self.perform_menu_action(action, ctx);
+                    }
+                }
+            });
+            ui.menu_button("View", |ui| {
+                for (label, tab) in [("Changes", 0), ("History", 1), ("Branches", 2), ("Remotes", 3), ("Files", 5), ("Repository Tools", 6), ("LFS / External Tools", 8), ("Hosting Accounts", 10), ("Code & Diff Search", 9)] {
+                    if ui.selectable_label(self.tab == tab, label).clicked() {
+                        ui.close_menu();
+                        self.perform_menu_action(menu_features::MenuAction::Workspace(tab), ctx);
+                    }
+                }
+                ui.separator();
+                if ui.button(format!("{}   {focus_shortcut}", if self.focus_mode { "Restore Panes" } else { "Focus Mode" })).clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::Focus, ctx);
+                }
+            });
+            ui.menu_button("Window", |ui| {
+                if ui.button("Open in New Window").clicked() {
+                    ui.close_menu();
+                    self.perform_menu_action(menu_features::MenuAction::NewWindow, ctx);
+                }
+            });
+        });
+    }
     fn repository_tabs(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let mut close = None;
@@ -1155,15 +1283,74 @@ impl GritApp {
             }
         });
     }
+    fn sidebar_row(
+        ui: &mut egui::Ui,
+        label: &str,
+        trailing: Option<&str>,
+        selected: bool,
+        height: f32,
+    ) -> egui::Response {
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), height),
+            egui::Sense::click(),
+        );
+        let visuals = ui.style().interact(&response);
+        let (fill, stroke) = if selected {
+            (ui.visuals().selection.bg_fill, ui.visuals().selection.stroke)
+        } else if response.hovered() {
+            (panel2(), Stroke::NONE)
+        } else {
+            (Color32::TRANSPARENT, Stroke::NONE)
+        };
+        ui.painter().rect(
+            rect,
+            0.,
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+        let text_color = if response.enabled() {
+            visuals.text_color()
+        } else {
+            muted()
+        };
+        let button_font = egui::TextStyle::Button.resolve(ui.style());
+        let label_galley = ui
+            .painter()
+            .layout_no_wrap(label.to_owned(), button_font, text_color);
+        ui.painter().galley(
+            egui::pos2(
+                rect.left() + ui.spacing().button_padding.x,
+                rect.center().y - label_galley.size().y * 0.5,
+            ),
+            label_galley,
+            text_color,
+        );
+        if let Some(trailing) = trailing {
+            let count = ui.painter().layout_no_wrap(
+                trailing.to_owned(),
+                egui::TextStyle::Small.resolve(ui.style()),
+                muted(),
+            );
+            ui.painter().galley(
+                egui::pos2(
+                    rect.right() - ui.spacing().button_padding.x - count.size().x,
+                    rect.center().y - count.size().y * 0.5,
+                ),
+                count,
+                muted(),
+            );
+        }
+        response
+    }
+
     fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.with_layout(Layout::top_down(Align::Min), |ui| self.sidebar_content(ui));
+    }
+
+    fn sidebar_content(&mut self, ui: &mut egui::Ui) {
         let language = self.settings.language;
         let tr = |key| settings_features::translate(language, key);
-        if ui.button(tr("settings")).clicked() {
-            self.show_settings = true;
-        }
-        if ui.button("Open in new window").clicked() {
-            self.open_new_window(self.path.clone());
-        }
         ui.add_space(8.);
         ui.label(RichText::new("REPOSITORY").small().strong().color(muted()));
         ui.add_space(6.);
@@ -1172,15 +1359,8 @@ impl GritApp {
             (tr("changes"), 0, self.changes.len()),
             (tr("files"), 5, self.tracked_files.len()),
         ] {
-            if ui
-                .add_sized(
-                    [ui.available_width(), 28.],
-                    egui::Button::new(format!("{label}   {count}"))
-                        .selected(self.tab == tab)
-                        .frame(false),
-                )
-                .clicked()
-            {
+            let count = count.to_string();
+            if Self::sidebar_row(ui, label, Some(&count), self.tab == tab, 28.).clicked() {
                 self.tab = tab;
                 self.focused_history_table = tab == 1;
                 if tab == 5
@@ -1209,37 +1389,13 @@ impl GritApp {
                 }
             }
         }
-        if ui
-            .add_sized(
-                [ui.available_width(), 26.],
-                egui::Button::new("Repository tools")
-                    .selected(self.tab == 6)
-                    .frame(false),
-            )
-            .clicked()
-        {
+        if Self::sidebar_row(ui, "Repository tools", None, self.tab == 6, 26.).clicked() {
             self.tab = 6;
         }
-        if ui
-            .add_sized(
-                [ui.available_width(), 26.],
-                egui::Button::new("LFS / external tools")
-                    .selected(self.tab == 8)
-                    .frame(false),
-            )
-            .clicked()
-        {
+        if Self::sidebar_row(ui, "LFS / external tools", None, self.tab == 8, 26.).clicked() {
             self.tab = 8;
         }
-        if ui
-            .add_sized(
-                [ui.available_width(), 26.],
-                egui::Button::new("Hosting accounts")
-                    .selected(self.tab == 10)
-                    .frame(false),
-            )
-            .clicked()
-        {
+        if Self::sidebar_row(ui, "Hosting accounts", None, self.tab == 10, 26.).clicked() {
             self.tab = 10;
         }
         ui.add_space(14.);
@@ -1601,7 +1757,7 @@ impl GritApp {
             return;
         }
         if self.history_load.is_pending() {
-            if self.commits.is_empty() {
+            if self.commits.is_empty() && self.changes.is_empty() {
                 self.empty(ui, "Loading history…", "Reading commits in the background.");
                 return;
             }
@@ -1620,7 +1776,7 @@ impl GritApp {
             .and_then(|id| self.history_view_cache.commit_index(id))
             .and_then(|index| rows.positions.get(&index).copied());
         let rows = &rows.indices;
-        if rows.is_empty() {
+        if rows.is_empty() && self.changes.is_empty() {
             let repository = self
                 .path
                 .as_ref()
@@ -1648,11 +1804,11 @@ impl GritApp {
             );
             return;
         }
-        if position.is_none() {
+        if position.is_none() && !rows.is_empty() {
             self.select_history_commit(self.commits[rows[0]].id.clone());
         }
         let mut keyboard_target = None;
-        if self.focused_history_table && !ui.ctx().wants_keyboard_input() {
+        if self.focused_history_table && !ui.ctx().wants_keyboard_input() && !rows.is_empty() {
             let current = position.unwrap_or(0);
             let target = ui.ctx().input_mut(|input| {
                 if input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) {
@@ -1780,7 +1936,7 @@ impl GritApp {
                 .id_salt("commit_rows")
                 .auto_shrink([false, false]);
             let scroll = if let Some(row) = keyboard_target {
-                scroll.vertical_scroll_offset(row as f32 * row_height)
+                scroll.vertical_scroll_offset((row + 1) as f32 * row_height)
             } else {
                 scroll
             };
@@ -1789,9 +1945,52 @@ impl GritApp {
                     .stars
                     .get(&history_features::repo_storage_key(path))
             });
-            scroll.show_rows(ui, row_height, rows.len(), |ui, range| {
+            let mut picked_uncommitted = false;
+            scroll.show_rows(ui, row_height, rows.len() + 1, |ui, range| {
                 for i in range {
-                    let commit_index = rows[i];
+                    if i == 0 {
+                        let (rect, response) = ui.allocate_exact_size(
+                            egui::vec2(width, row_height),
+                            egui::Sense::click(),
+                        );
+                        ui.painter().rect_filled(
+                            rect,
+                            0.,
+                            if response.hovered() { panel2() } else { panel() },
+                        );
+                        ui.painter().circle_filled(
+                            egui::pos2(rect.left() + graph_width * 0.5, rect.center().y),
+                            4.,
+                            if self.changes.is_empty() { muted() } else { blue() },
+                        );
+                        ui.painter().text(
+                            egui::pos2(rect.left() + graph_width, rect.center().y),
+                            egui::Align2::LEFT_CENTER,
+                            "Uncommitted Changes",
+                            body_font.clone(),
+                            if self.changes.is_empty() { muted() } else { text() },
+                        );
+                        if !self.history_options.hide_author {
+                            let file_count = format!("{} files", self.changes.len());
+                            let clip = egui::Rect::from_min_max(
+                                egui::pos2(rect.left() + author_x, rect.top()),
+                                egui::pos2(rect.left() + date_x - 8., rect.bottom()),
+                            );
+                            ui.painter().with_clip_rect(clip).text(
+                                egui::pos2(clip.left(), rect.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                file_count,
+                                small_font.clone(),
+                                muted(),
+                            );
+                        }
+                        if response.clicked() {
+                            picked_uncommitted = true;
+                        }
+                        response.on_hover_text("Open staged and unstaged working tree changes");
+                        continue;
+                    }
+                    let commit_index = rows[i - 1];
                     let commit = &self.commits[commit_index];
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(width, row_height), egui::Sense::click());
@@ -1905,6 +2104,9 @@ impl GritApp {
                     ));
                 }
             });
+            if picked_uncommitted {
+                self.perform_menu_action(menu_features::MenuAction::Workspace(0), ui.ctx());
+            }
             if let Some(id) = toggle_star {
                 self.toggle_star(&id);
             }
@@ -2455,12 +2657,12 @@ impl GritApp {
                             return;
                         }
                         for path in &files {
-                            let response = ui.add_sized(
-                                [ui.available_width(), 25.],
-                                egui::Button::new(path)
-                                    .selected(self.selected_file.as_deref() == Some(path))
-                                    .frame(false)
-                                    .truncate(),
+                            let response = tree_features::left_aligned_file_button(
+                                ui,
+                                path,
+                                self.selected_file.as_deref() == Some(path),
+                                ui.available_width(),
+                                25.,
                             );
                             if response.clicked() || response.secondary_clicked() {
                                 self.preview_file(path);
@@ -3099,7 +3301,21 @@ impl eframe::App for GritApp {
                 .unwrap_or_default(),
         );
     }
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let can_push = self.branch_has_upstream
+            || (self.branch != "(detached HEAD)" && self.push_remote.is_some());
+        let menu_actions = self.native_menu.poll(
+            frame,
+            &self.recent_repos,
+            self.operation.is_some(),
+            self.path.is_some(),
+            can_push,
+            &self.settings,
+            ctx,
+        );
+        for action in menu_actions {
+            self.perform_menu_action(action, ctx);
+        }
         if let Some(loaded) = self.history_load.poll()
             && self.path.as_ref() == Some(&loaded.path)
         {
@@ -3291,6 +3507,15 @@ impl eframe::App for GritApp {
         }) {
             self.focus_mode = !self.focus_mode;
         }
+        #[cfg(target_os = "macos")]
+        if ctx.input_mut(|input| {
+            input.consume_shortcut(&egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::Comma,
+            ))
+        }) {
+            self.show_settings = true;
+        }
         if self.show_settings {
             let mut open = true;
             egui::Window::new(settings_features::translate(
@@ -3334,6 +3559,15 @@ impl eframe::App for GritApp {
                         }
                     });
                 });
+        }
+        if !self.native_menu.is_attached() {
+            egui::TopBottomPanel::top("menu_bar")
+                .frame(
+                    egui::Frame::new()
+                        .fill(panel())
+                        .inner_margin(egui::Margin::symmetric(10, 3)),
+                )
+                .show(ctx, |ui| self.menu_bar(ui, ctx));
         }
         egui::TopBottomPanel::top("toolbar")
             .frame(
@@ -3409,6 +3643,7 @@ mod history_load;
 mod hosting_api_features;
 mod hosting_features;
 mod integration_features;
+mod menu_features;
 mod metadata_features;
 mod preview_features;
 mod rebase_features;
