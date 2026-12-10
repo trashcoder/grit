@@ -17,6 +17,15 @@ pub(super) enum MenuAction {
     NewWindow,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct NativeMenuState<'a> {
+    pub(super) recent: &'a [PathBuf],
+    pub(super) operation_running: bool,
+    pub(super) repo_open: bool,
+    pub(super) can_push: bool,
+    pub(super) settings: &'a crate::settings_features::AppSettings,
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod native {
     use super::MenuAction;
@@ -338,15 +347,11 @@ mod native {
         pub fn poll(
             &mut self,
             _frame: &eframe::Frame,
-            recent: &[PathBuf],
-            operation_running: bool,
-            repo_open: bool,
-            can_push: bool,
-            settings: &crate::settings_features::AppSettings,
+            state: super::NativeMenuState<'_>,
             ctx: &egui::Context,
         ) -> Vec<MenuAction> {
-            if self.recent != recent {
-                self.rebuild(recent);
+            if self.recent != state.recent {
+                self.rebuild(state.recent);
             }
             if !self.event_handler_set {
                 let sender = self.event_tx.clone();
@@ -363,16 +368,21 @@ mod native {
                     action,
                     MenuAction::Open | MenuAction::Refresh | MenuAction::Focus | MenuAction::Quit
                 ) {
-                    let _ = item.set_accelerator(Self::configured_accelerator(action, settings));
+                    let _ =
+                        item.set_accelerator(Self::configured_accelerator(action, state.settings));
                 }
                 let enabled = match action {
-                    MenuAction::Fetch | MenuAction::Pull => repo_open && !operation_running,
-                    MenuAction::Push => repo_open && can_push && !operation_running,
-                    MenuAction::Refresh => repo_open && !operation_running,
+                    MenuAction::Fetch | MenuAction::Pull => {
+                        state.repo_open && !state.operation_running
+                    }
+                    MenuAction::Push => {
+                        state.repo_open && state.can_push && !state.operation_running
+                    }
+                    MenuAction::Refresh => state.repo_open && !state.operation_running,
                     MenuAction::Open
                     | MenuAction::Clone
                     | MenuAction::Initialize
-                    | MenuAction::OpenRecent(_) => !operation_running,
+                    | MenuAction::OpenRecent(_) => !state.operation_running,
                     _ => true,
                 };
                 item.set_enabled(enabled);
@@ -422,13 +432,8 @@ impl NativeMenu {
     pub(super) fn poll(
         &mut self,
         _frame: &eframe::Frame,
-        _recent: &[PathBuf],
-        _operation_running: bool,
-        _repo_open: bool,
-        _can_push: bool,
-        _settings: &crate::settings_features::AppSettings,
+        _state: NativeMenuState<'_>,
         _ctx: &eframe::egui::Context,
-        _settings: &crate::settings_features::AppSettings,
     ) -> Vec<MenuAction> {
         Vec::new()
     }

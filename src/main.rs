@@ -3379,11 +3379,13 @@ impl eframe::App for GritApp {
             || (self.branch != "(detached HEAD)" && self.push_remote.is_some());
         let menu_actions = self.native_menu.poll(
             frame,
-            &self.recent_repos,
-            self.operation.is_some(),
-            self.path.is_some(),
-            can_push,
-            &self.settings,
+            menu_features::NativeMenuState {
+                recent: &self.recent_repos,
+                operation_running: self.operation.is_some(),
+                repo_open: self.path.is_some(),
+                can_push,
+                settings: &self.settings,
+            },
             ctx,
         );
         for action in menu_actions {
