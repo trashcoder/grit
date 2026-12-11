@@ -61,6 +61,7 @@ jobs:
         if: runner.os == 'Linux'
         run: ./scripts/build-appimage.sh
       - name: Upload binary artifact
+        if: runner.os != 'macOS'
         uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.artifact }}
