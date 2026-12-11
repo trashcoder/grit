@@ -21,6 +21,11 @@ APP="$STAGE/grit.app"
 CONTENTS="$APP/Contents"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp "$BIN" "$CONTENTS/MacOS/grit"
+chmod 755 "$CONTENTS/MacOS/grit"
+if [[ ! -x "$CONTENTS/MacOS/grit" ]]; then
+  printf 'App executable is missing execute permission.\n' >&2
+  exit 1
+fi
 cp "$ROOT/README.md" "$CONTENTS/Resources/README.md"
 cp "$ROOT/LICENSE" "$CONTENTS/Resources/LICENSE"
 cat > "$CONTENTS/Info.plist" <<PLIST
@@ -44,6 +49,15 @@ PLIST
 printf 'APPL????' > "$CONTENTS/PkgInfo"
 
 mkdir -p "$ROOT/dist"
-ditto -c -k --sequesterRsrc --keepParent \
-  "$APP" "$ROOT/dist/grit-macos-$ARCH.zip"
+ARCHIVE="$ROOT/dist/grit-macos-$ARCH.zip"
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE"
+
+VERIFY="$STAGE/verify"
+mkdir -p "$VERIFY"
+ditto -x -k --sequesterRsrc "$ARCHIVE" "$VERIFY"
+if [[ ! -x "$VERIFY/grit.app/Contents/MacOS/grit" ]]; then
+  printf 'Packaged app executable lost its execute permission.\n' >&2
+  exit 1
+fi
+
 printf 'Created %s\n' "$ROOT/dist/grit-macos-$ARCH.zip"
